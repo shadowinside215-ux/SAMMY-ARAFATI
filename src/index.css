@@ -67,12 +67,49 @@
 }
 
 /* Red illumination & optical border accents */
-.red-glow-shadow {
+@utility red-glow-shadow {
   box-shadow: 0 0 28px rgba(255, 0, 0, 0.22), inset 0 0 18px rgba(139, 0, 0, 0.16);
 }
 
-.red-text-glow {
+@utility red-text-glow {
   text-shadow: 0 0 24px rgba(255, 32, 32, 0.55), 0 0 60px rgba(255, 0, 0, 0.3);
+}
+
+/* Illuminated 3D extruded headline & subtitle lighting utilities */
+@utility hero-3d-white {
+  text-shadow:
+    0 1px 0 #d6d6d6,
+    0 2px 0 #8a1010,
+    0 3px 0 #4d0000,
+    0 4px 0 #240000,
+    0 8px 22px rgba(0, 0, 0, 0.96),
+    0 0 22px rgba(255, 32, 32, 0.55),
+    0 0 52px rgba(255, 0, 0, 0.28);
+}
+
+@utility hero-3d-red {
+  text-shadow:
+    0 1px 0 #c90000,
+    0 2px 0 #8b0000,
+    0 3px 0 #4f0000,
+    0 4px 0 #260000,
+    0 8px 24px rgba(0, 0, 0, 0.98),
+    0 0 20px rgba(255, 32, 32, 0.92),
+    0 0 48px rgba(255, 0, 0, 0.55);
+}
+
+@utility hero-3d-subtitle {
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.98),
+    0 3px 14px rgba(0, 0, 0, 0.96),
+    0 0 20px rgba(255, 32, 32, 0.42);
+}
+
+.holo-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(139, 0, 0, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(139, 0, 0, 0.22) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 /* Compositor-only scanline sweep */

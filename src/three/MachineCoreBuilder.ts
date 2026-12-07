@@ -38,13 +38,13 @@ export function buildMachineCore(
     roughness: 0.72,
   });
 
-  // 3. Glowing red emissive core material
+  // 3. Glowing red emissive core material (rich volumetric red without white-out glare)
   const emissiveRedMat = new THREE.MeshStandardMaterial({
-    color: 0xff0000,
-    emissive: 0xff1010,
-    emissiveIntensity: 2.2,
-    metalness: 0.15,
-    roughness: 0.2,
+    color: 0xcc0000,
+    emissive: 0xff0808,
+    emissiveIntensity: 1.15,
+    metalness: 0.2,
+    roughness: 0.24,
   });
 
   const wireRedMat = new THREE.LineBasicMaterial({
@@ -168,17 +168,17 @@ export function buildMachineCore(
   // Part 14: Volumetric red core halo & PointLight
   const spriteMat = new THREE.SpriteMaterial({
     map: glowTexture,
-    color: 0xff2020,
+    color: 0xd90000,
     transparent: true,
-    opacity: 0.75,
+    opacity: 0.34,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const coreHalo = new THREE.Sprite(spriteMat);
-  coreHalo.scale.set(5.4, 5.4, 1);
+  coreHalo.scale.set(5.2, 5.2, 1);
   group.add(coreHalo);
 
-  const coreLight = new THREE.PointLight(0xff1515, 22, 26, 1.6);
+  const coreLight = new THREE.PointLight(0xff1010, 14, 26, 1.6);
   coreLight.position.set(0, 0, 0);
   group.add(coreLight);
 

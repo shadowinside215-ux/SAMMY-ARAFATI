@@ -2,14 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { Menu, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { Language } from '../data/translations';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 
 export const Navbar = () => {
   const { lang, setLang, t } = useLanguage();
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -17,21 +14,6 @@ export const Navbar = () => {
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  useEffect(() => {
-    const fetchLogo = async () => {
-      try {
-        const docRef = doc(db, 'settings', 'general');
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists() && docSnap.data().logoUrl) {
-          setLogoUrl(docSnap.data().logoUrl);
-        }
-      } catch (error) {
-        console.error('Error fetching logo:', error);
-      }
-    };
-    fetchLogo();
   }, []);
 
   const navLinks = [
@@ -57,20 +39,11 @@ export const Navbar = () => {
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-8">
-        {/* Zone 1: Brand Logo & Name visible on both mobile and desktop with glowing red illumination */}
+        {/* Zone 1: Brand Name visible on both mobile and desktop with glowing red illumination */}
         <a
           href="#home"
-          className="text-[13px] sm:text-base md:text-lg font-display font-bold tracking-wide sm:tracking-wider uppercase text-[#FF2020] red-text-glow flex items-center gap-2.5 sm:gap-3 min-w-0 focus-visible:outline focus-visible:outline-[#FF2020] group"
+          className="text-[13px] sm:text-base md:text-lg font-display font-bold tracking-wide sm:tracking-wider uppercase text-[#FF2020] red-text-glow flex items-center min-w-0 focus-visible:outline focus-visible:outline-[#FF2020]"
         >
-          {logoUrl && (
-            <img
-              src={logoUrl}
-              alt="Sami's Digital Solutions"
-              referrerPolicy="no-referrer"
-              onError={() => setLogoUrl(null)}
-              className="h-8 sm:h-10 md:h-11 w-auto object-contain shrink-0 drop-shadow-[0_0_14px_rgba(255,32,32,0.85)] transition-transform duration-200 group-hover:scale-[1.03]"
-            />
-          )}
           <span className="text-[#FF2020] drop-shadow-[0_0_14px_rgba(255,32,32,0.85)] truncate">
             Sami&apos;s Digital Solutions
           </span>

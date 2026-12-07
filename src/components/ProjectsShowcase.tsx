@@ -217,12 +217,14 @@ export const ProjectsShowcase = () => {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -14 }}
                       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                      style={{
-                        transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-                        transition: 'transform 160ms cubic-bezier(0.16, 1, 0.3, 1)',
-                      }}
-                      className="bg-[#050505]/95 border border-[#FF0000]/45 red-glow-shadow chamfer-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 relative"
                     >
+                      <div
+                        style={{
+                          transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+                          transition: 'transform 160ms cubic-bezier(0.16, 1, 0.3, 1)',
+                        }}
+                        className="bg-[#050505]/95 border border-[#FF0000]/45 red-glow-shadow chamfer-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 relative"
+                      >
                       {/* Left: Large Visual 3D Preview Bay */}
                       <div className="lg:col-span-7 relative aspect-[16/10] lg:aspect-auto lg:min-h-[400px] bg-[#111111] overflow-hidden border-b lg:border-b-0 lg:border-e border-[#FF0000]/25 group">
                         {activeProject.image && !brokenImages[activeProject.id] ? (
@@ -346,6 +348,7 @@ export const ProjectsShowcase = () => {
                             </div>
                           )}
                         </div>
+                      </div>
                       </div>
                     </motion.div>
                   )}

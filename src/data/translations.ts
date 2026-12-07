@@ -18,6 +18,23 @@ export const translations = {
         'I design and develop websites, applications, and intelligent digital solutions that turn ambitious ideas into reality.',
       primaryBtn: 'EXPLORE MY WORK',
       secondaryBtn: "LET'S WORK TOGETHER",
+      portalTabs: {
+        projects: {
+          title: 'EXPLORE MY WORK',
+          subtitle: 'Project Showcase',
+          actionCue: 'Enter Portal',
+        },
+        services: {
+          title: 'WHAT I BUILD',
+          subtitle: 'Services & Pricing',
+          actionCue: 'Enter Portal',
+        },
+        contact: {
+          title: "LET'S WORK TOGETHER",
+          subtitle: 'Start a Project',
+          actionCue: 'Enter Portal',
+        },
+      },
     },
     about: {
       title: 'Digital Identity',
@@ -209,6 +226,23 @@ export const translations = {
         'Je conçois et développe des sites web, des applications et des solutions numériques intelligentes qui transforment vos idées ambitieuses en réalité.',
       primaryBtn: 'EXPLORER MON TRAVAIL',
       secondaryBtn: 'TRAVAILLONS ENSEMBLE',
+      portalTabs: {
+        projects: {
+          title: 'EXPLORER MON TRAVAIL',
+          subtitle: 'Vitrine de Projets',
+          actionCue: 'Entrer',
+        },
+        services: {
+          title: 'CE QUE JE CONSTRUIS',
+          subtitle: 'Services & Tarifs',
+          actionCue: 'Entrer',
+        },
+        contact: {
+          title: 'TRAVAILLONS ENSEMBLE',
+          subtitle: 'Démarrer un Projet',
+          actionCue: 'Entrer',
+        },
+      },
     },
     about: {
       title: 'Identité Numérique',
@@ -400,6 +434,23 @@ export const translations = {
         'أصمم وأطور مواقع الويب والتطبيقات والحلول الرقمية الذكية التي تحول الأفكار الطموحة إلى واقع ملموس.',
       primaryBtn: 'استكشف أعمالي',
       secondaryBtn: 'لنعمل معاً',
+      portalTabs: {
+        projects: {
+          title: 'استكشف أعمالي',
+          subtitle: 'معرض المشاريع',
+          actionCue: 'دخول',
+        },
+        services: {
+          title: 'ما أبنيه',
+          subtitle: 'الخدمات والأسعار',
+          actionCue: 'دخول',
+        },
+        contact: {
+          title: 'لنعمل معاً',
+          subtitle: 'ابدأ مشروعك',
+          actionCue: 'دخول',
+        },
+      },
     },
     about: {
       title: 'الهوية الرقمية',

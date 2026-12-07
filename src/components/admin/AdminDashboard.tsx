@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { jsPDF } from 'jspdf';
-import { Plus, Edit2, Trash2, LogOut, Upload, Globe, Link, Settings, Download, ShieldCheck, Loader2, MapPin } from 'lucide-react';
+import { Plus, Edit2, Trash2, LogOut, Upload, Globe, Link, Download, ShieldCheck, Loader2, MapPin } from 'lucide-react';
 import { Language } from '../../data/translations';
 import { db, auth } from '../../lib/firebase';
 import { signOut } from 'firebase/auth';
-import { collection, query, where, getDocs, addDoc, updateDoc, deleteDoc, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 
 interface Project {
   id: string;
@@ -30,7 +30,6 @@ export const AdminDashboard = () => {
   const [data, setData] = useState<ProjectsData>({ websites: [], apps: [] });
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'websites' | 'apps' | 'settings'>('websites');
-  const [logoUrl, setLogoUrl] = useState<string>('');
   
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -87,20 +86,7 @@ export const AdminDashboard = () => {
     }
     
     fetchData();
-    fetchSettings();
   }, [navigate]);
-
-  const fetchSettings = async () => {
-    try {
-      const docRef = doc(db, 'settings', 'general');
-      const docSnap = await getDoc(docRef);
-      if (docSnap.exists() && docSnap.data().logoUrl) {
-        setLogoUrl(docSnap.data().logoUrl);
-      }
-    } catch (err) {
-      console.error('Failed to fetch settings', err);
-    }
-  };
 
   const fetchData = async () => {
     try {
@@ -176,47 +162,6 @@ export const AdminDashboard = () => {
       console.error('Sign-out error:', e);
     }
     navigate('/');
-  };
-
-  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploadingImage(true);
-    setNotice(null);
-    
-    const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
-    const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
-    
-    if (!cloudName || !uploadPreset) {
-      setNotice({ type: 'error', text: 'Cloudinary environment variables not set. Check .env.example.' });
-      setUploadingImage(false);
-      return;
-    }
-
-    const uploadData = new FormData();
-    uploadData.append('file', file);
-    uploadData.append('upload_preset', uploadPreset);
-
-    try {
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-        method: 'POST',
-        body: uploadData
-      });
-      const resData = await res.json();
-      if (resData.secure_url) {
-        setLogoUrl(resData.secure_url);
-        await setDoc(doc(db, 'settings', 'general'), { logoUrl: resData.secure_url }, { merge: true });
-        setNotice({ type: 'success', text: 'Logo updated successfully!' });
-      } else {
-        setNotice({ type: 'error', text: 'Upload failed: ' + (resData.error?.message || 'Unknown error') });
-      }
-    } catch (err) {
-      console.error('Upload failed', err);
-      setNotice({ type: 'error', text: 'Image upload failed.' });
-    } finally {
-      setUploadingImage(false);
-    }
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -394,7 +339,7 @@ export const AdminDashboard = () => {
               <div key={project.id} className="bg-[#111] rounded-2xl border border-white/10 overflow-hidden flex flex-col">
                 <div className="h-48 bg-[#050505] relative border-b border-white/10 flex items-center justify-center p-4">
                    {project.image ? (
-                     <img src={project.image} alt={project.name} className="w-full h-full object-cover rounded-md" />
+                     <img src={project.image} alt={project.name} referrerPolicy="no-referrer" className="w-full h-full object-cover rounded-md" />
                    ) : (
                      <span className="text-white/30 text-sm">No Image</span>
                    )}
@@ -441,6 +386,7 @@ export const AdminDashboard = () => {
                   <img 
                     src="https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=https://sami-digital-solutions.vercel.app/" 
                     alt="QR Code" 
+                    referrerPolicy="no-referrer"
                     className="w-48 h-48"
                   />
                   <button 
@@ -449,31 +395,6 @@ export const AdminDashboard = () => {
                   >
                     <Download size={16} /> Download as PDF
                   </button>
-                </div>
-              </div>
-
-              <div className="h-px bg-white/10 w-full"></div>
-
-              <div className="flex flex-col gap-4">
-                <h3 className="text-lg font-semibold flex items-center gap-2">
-                  <Settings size={20} className="text-[#B30000]" /> Application Logo
-                </h3>
-                <p className="text-white/50 text-sm mb-4">Upload a logo to display in the navigation bar instead of text.</p>
-                
-                <div className="flex items-center gap-6">
-                  <label className="flex items-center justify-center gap-2 px-6 py-4 bg-white/5 border border-dashed border-white/20 rounded-xl cursor-pointer hover:bg-white/10 transition-colors w-64">
-                    <Upload size={20} /> {uploadingImage ? 'Uploading...' : 'Choose Logo Image'}
-                    <input type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} disabled={uploadingImage} />
-                  </label>
-
-                  {logoUrl && (
-                    <div className="flex flex-col gap-2">
-                      <span className="text-xs text-white/50 uppercase tracking-widest">Current Logo</span>
-                      <div className="bg-[#1a1a1a] p-4 rounded-lg border border-white/5 flex items-center justify-center h-20 w-48">
-                        <img src={logoUrl} alt="Current Logo" className="h-10 object-contain" />
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>

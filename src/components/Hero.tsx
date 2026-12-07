@@ -1,10 +1,13 @@
 import React from 'react';
 import { useLanguage } from '../context/LanguageContext';
-import { ArrowRight, Terminal } from 'lucide-react';
 import { TechWindow } from './TechWindow';
 
-export const Hero = () => {
-  const { t, isRtl } = useLanguage();
+interface HeroProps {
+  isWarping?: boolean;
+}
+
+export const Hero: React.FC<HeroProps> = ({ isWarping = false }) => {
+  const { t } = useLanguage();
 
   const accentText = t.hero.headlineAccent;
   const parts = t.hero.headline.split(accentText);
@@ -12,55 +15,56 @@ export const Hero = () => {
   return (
     <section
       id="home"
-      className="relative min-h-screen flex items-center justify-center pt-24 sm:pt-28 pb-14 sm:pb-16 px-4 sm:px-6 overflow-hidden"
+      className="relative min-h-screen flex flex-col items-center justify-start pt-20 sm:pt-24 lg:pt-28 pb-10 px-4 sm:px-6 overflow-hidden pointer-events-none"
     >
-      {/* Subtle architectural reticle corners framing the 3D machine core */}
-      <TechWindow className="max-w-6xl mx-auto w-full relative z-10">
-        <div className="relative py-10 sm:py-16 md:py-24 px-3 sm:px-10 text-center">
-          {/* Corner crosshair brackets */}
-          <span className="hidden sm:block absolute top-0 left-0 w-7 h-7 border-t-2 border-l-2 border-[#FF0000]/70 pointer-events-none" />
-          <span className="hidden sm:block absolute top-0 right-0 w-7 h-7 border-t-2 border-r-2 border-[#FF0000]/70 pointer-events-none" />
-          <span className="hidden sm:block absolute bottom-0 left-0 w-7 h-7 border-b-2 border-l-2 border-[#FF0000]/70 pointer-events-none" />
-          <span className="hidden sm:block absolute bottom-0 right-0 w-7 h-7 border-b-2 border-r-2 border-[#FF0000]/70 pointer-events-none" />
+      <TechWindow className="max-w-4xl mx-auto w-full relative z-10 pointer-events-none">
+        <div
+          className={`relative flex flex-col items-center text-center transition-all duration-300 ${
+            isWarping ? 'opacity-0 scale-95' : 'opacity-100 scale-100'
+          }`}
+        >
+          {/* Illuminated 3D Hero Typography cleanly occupying the upper stage while leaving the lower 3D viewport open for the 3 interactive WebGL 3D tabs */}
+          <div className="relative w-full max-w-4xl mx-auto px-2 sm:px-6 py-4 sm:py-6">
+            {/* Soft borderless obsidian depth scrim behind text to guarantee >10:1 readability over the 3D core */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-6 -inset-y-5 rounded-full"
+              style={{
+                background:
+                  'radial-gradient(ellipse at center, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.52) 55%, rgba(0,0,0,0) 80%)',
+              }}
+            />
 
-          <p className="text-xs sm:text-sm font-mono uppercase tracking-[0.2em] text-[#FF2020] red-text-glow mb-4">
-            {t.hero.roleLine}
-          </p>
+            <div className="relative z-10">
+              <p className="text-[11px] sm:text-sm font-mono font-semibold uppercase tracking-[0.22em] text-[#FF2424] hero-3d-subtitle mb-3 sm:mb-4">
+                {t.hero.roleLine}
+              </p>
 
-          <h1
-            className="text-3xl sm:text-6xl lg:text-7xl font-display font-bold tracking-tight text-white mb-6 sm:mb-7 leading-[1.08] max-w-4xl mx-auto"
-            style={{ textWrap: 'balance' }}
-          >
-            {parts.length > 1 ? (
-              <>
-                {parts[0]}
-                <span className="text-[#FF2020] red-text-glow">{accentText}</span>
-                {parts[1]}
-              </>
-            ) : (
-              t.hero.headline
-            )}
-          </h1>
+              <h1
+                className="text-3xl sm:text-5xl lg:text-6xl xl:text-[4.25rem] font-display font-bold tracking-tight mb-4 sm:mb-5 leading-[1.06] max-w-4xl mx-auto"
+                style={{ textWrap: 'balance' }}
+              >
+                {parts.length > 1 ? (
+                  <>
+                    <span className="text-white hero-3d-white">{parts[0]}</span>
+                    <span className="text-[#FF2424] hero-3d-red">{accentText}</span>
+                    <span className="text-white hero-3d-white">{parts[1]}</span>
+                  </>
+                ) : (
+                  <span className="text-white hero-3d-white">{t.hero.headline}</span>
+                )}
+              </h1>
 
-          <p className="text-sm sm:text-xl text-neutral-300 mb-9 sm:mb-11 max-w-2xl mx-auto leading-relaxed px-1 sm:px-0">
-            {t.hero.subtitle}
-          </p>
+              {/* Subtle glowing red optical accent rule */}
+              <div
+                aria-hidden="true"
+                className="w-24 sm:w-36 h-[2px] mx-auto mb-4 sm:mb-5 bg-gradient-to-r from-transparent via-[#FF2020] to-transparent shadow-[0_0_16px_rgba(255,32,32,0.9)]"
+              />
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 sm:gap-4">
-            <a
-              href="#projects"
-              className="chamfer-btn w-full sm:w-auto min-h-[48px] px-8 py-4 bg-[#FF0000] hover:bg-[#FF2020] text-white font-display font-bold text-sm tracking-wider uppercase transition-all flex items-center justify-center gap-2.5 red-glow-shadow whitespace-nowrap shrink-0"
-            >
-              <span>{t.hero.primaryBtn}</span>
-              <ArrowRight size={18} className={isRtl ? 'rotate-180' : ''} />
-            </a>
-            <a
-              href="#contact"
-              className="chamfer-btn w-full sm:w-auto min-h-[48px] px-8 py-4 bg-[#050505]/90 border border-[#FF0000]/50 hover:border-[#FF2020] hover:bg-[#111111] text-white font-display font-bold text-sm tracking-wider uppercase transition-all flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0"
-            >
-              <Terminal size={17} className="text-[#FF2020]" />
-              <span>{t.hero.secondaryBtn}</span>
-            </a>
+              <p className="text-sm sm:text-lg lg:text-xl text-white/95 font-medium max-w-2xl mx-auto leading-relaxed hero-3d-subtitle">
+                {t.hero.subtitle}
+              </p>
+            </div>
           </div>
         </div>
       </TechWindow>
