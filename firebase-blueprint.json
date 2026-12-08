@@ -13,6 +13,13 @@
         { "name": "maps", "type": "string", "description": "Google Maps URL (optional)" },
         { "name": "createdAt", "type": "timestamp", "description": "Creation timestamp" }
       ]
+    },
+    {
+      "name": "settings",
+      "description": "Stores site-wide configuration such as the brand logo URL",
+      "fields": [
+        { "name": "logoUrl", "type": "string", "description": "Brand logo image URL" }
+      ]
     }
   ]
 }

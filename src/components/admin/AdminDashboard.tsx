@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { jsPDF } from 'jspdf';
-import { Plus, Edit2, Trash2, LogOut, Upload, Globe, Link, Download, ShieldCheck, Loader2, MapPin } from 'lucide-react';
+import { Plus, Edit2, Trash2, LogOut, Upload, Globe, Link, Download, ShieldCheck, Loader2, MapPin, Image as ImageIcon, RotateCcw } from 'lucide-react';
 import { Language } from '../../data/translations';
-import { db, auth } from '../../lib/firebase';
+import { db, auth, logFirestoreError, OperationType } from '../../lib/firebase';
 import { signOut } from 'firebase/auth';
-import { collection, query, where, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, getDocs, getDoc, setDoc, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { BrandLogo, DEFAULT_LOGO_PATH, setCachedSiteLogoUrl } from '../BrandLogo';
 
 interface Project {
   id: string;
@@ -48,6 +49,8 @@ export const AdminDashboard = () => {
   });
   
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [logoUrl, setLogoUrl] = useState<string>(DEFAULT_LOGO_PATH);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -94,9 +97,10 @@ export const AdminDashboard = () => {
       const websitesQuery = query(collection(db, 'projects'), where('type', '==', 'website'));
       const appsQuery = query(collection(db, 'projects'), where('type', '==', 'app'));
       
-      const [websitesSnapshot, appsSnapshot] = await Promise.all([
+      const [websitesSnapshot, appsSnapshot, settingsSnap] = await Promise.all([
         getDocs(websitesQuery),
-        getDocs(appsQuery)
+        getDocs(appsQuery),
+        getDoc(doc(db, 'settings', 'general')),
       ]);
       
       const websites = websitesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
@@ -110,8 +114,13 @@ export const AdminDashboard = () => {
       apps.sort(sortFn);
       
       setData({ websites, apps });
+
+      const storedLogo = settingsSnap.exists() ? settingsSnap.data()?.logoUrl : '';
+      const resolvedLogo = typeof storedLogo === 'string' && storedLogo.trim() ? storedLogo.trim() : DEFAULT_LOGO_PATH;
+      setLogoUrl(resolvedLogo);
+      setCachedSiteLogoUrl(resolvedLogo);
     } catch (err) {
-      console.error('Failed to fetch projects', err);
+      logFirestoreError(err, OperationType.GET, 'projects');
       setNotice({ type: 'error', text: 'Failed to load projects.' });
     } finally {
       setLoading(false);
@@ -203,6 +212,64 @@ export const AdminDashboard = () => {
     }
   };
 
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingLogo(true);
+    setNotice(null);
+
+    const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
+    const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
+
+    if (!cloudName || !uploadPreset) {
+      setNotice({ type: 'error', text: 'Cloudinary environment variables are not set. Check .env.example.' });
+      setUploadingLogo(false);
+      return;
+    }
+
+    const uploadData = new FormData();
+    uploadData.append('file', file);
+    uploadData.append('upload_preset', uploadPreset);
+
+    try {
+      const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+        method: 'POST',
+        body: uploadData,
+      });
+      const resData = await res.json();
+      if (resData.secure_url) {
+        await setDoc(doc(db, 'settings', 'general'), { logoUrl: resData.secure_url }, { merge: true });
+        setLogoUrl(resData.secure_url);
+        setCachedSiteLogoUrl(resData.secure_url);
+        setNotice({ type: 'success', text: 'Website logo updated successfully.' });
+      } else {
+        setNotice({ type: 'error', text: 'Upload failed: ' + (resData.error?.message || 'Unknown error') });
+      }
+    } catch (err) {
+      logFirestoreError(err, OperationType.WRITE, 'settings/general');
+      setNotice({ type: 'error', text: 'Failed to save website logo.' });
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  const handleResetLogo = async () => {
+    setUploadingLogo(true);
+    setNotice(null);
+    try {
+      await setDoc(doc(db, 'settings', 'general'), { logoUrl: DEFAULT_LOGO_PATH }, { merge: true });
+      setLogoUrl(DEFAULT_LOGO_PATH);
+      setCachedSiteLogoUrl(DEFAULT_LOGO_PATH);
+      setNotice({ type: 'success', text: 'Restored original SDS website logo.' });
+    } catch (err) {
+      logFirestoreError(err, OperationType.WRITE, 'settings/general');
+      setNotice({ type: 'error', text: 'Failed to reset website logo.' });
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
   const openModal = (project?: Project) => {
     setNotice(null);
     if (project) {
@@ -271,9 +338,13 @@ export const AdminDashboard = () => {
   return (
     <div className="min-h-screen bg-[#090909] text-white flex flex-col font-sans">
       <header className="px-8 py-6 border-b border-white/10 flex justify-between items-center bg-[#111]">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Admin Dashboard</h1>
-          <p className="text-white/50 text-sm">Manage your portfolio projects</p>
+        <div className="flex items-center gap-4">
+          <BrandLogo size="md" />
+          <div className="h-7 w-px bg-[#FF0000]/35 hidden sm:block" aria-hidden="true" />
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Admin Dashboard</h1>
+            <p className="text-white/50 text-sm">Manage your portfolio projects</p>
+          </div>
         </div>
         <div className="flex items-center gap-4">
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FF0000]/10 border border-[#FF0000]/30 text-[#FF2020] text-xs">
@@ -377,6 +448,47 @@ export const AdminDashboard = () => {
             <h2 className="text-2xl font-bold mb-8">Settings</h2>
             
             <div className="space-y-12">
+              <div className="flex flex-col gap-4 pb-8 border-b border-white/10">
+                <h3 className="text-lg font-semibold flex items-center gap-2">
+                  <ImageIcon size={20} className="text-[#FF2020]" /> Website Logo
+                </h3>
+                <p className="text-white/50 text-sm">
+                  Your SDS brand mark is bundled into the site and displayed seamlessly across the header, footer, and browser tab.
+                </p>
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 pt-2">
+                  <div className="h-20 w-36 bg-[#000000] border border-[#FF0000]/35 flex items-center justify-center overflow-hidden p-2">
+                    <img
+                      src={logoUrl}
+                      alt="Website Logo Preview"
+                      referrerPolicy="no-referrer"
+                      onError={() => setLogoUrl(DEFAULT_LOGO_PATH)}
+                      className="w-full h-full object-cover object-center scale-[1.2] mix-blend-screen"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-2 px-4 py-2.5 bg-white/5 border border-dashed border-white/20 rounded-lg cursor-pointer hover:bg-white/10 transition-colors text-sm">
+                      <Upload size={16} />
+                      {uploadingLogo ? 'Updating...' : 'Upload Custom Logo'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleLogoUpload}
+                        disabled={uploadingLogo}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleResetLogo}
+                      disabled={uploadingLogo}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-[#8B0000]/30 border border-[#FF0000]/40 hover:bg-[#8B0000]/50 text-white rounded-lg transition-colors text-sm cursor-pointer disabled:opacity-50"
+                    >
+                      <RotateCcw size={15} /> Restore Default SDS Logo
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <div className="flex flex-col gap-4">
                 <h3 className="text-lg font-semibold flex items-center gap-2">
                   <Globe size={20} className="text-[#B30000]" /> QR Code

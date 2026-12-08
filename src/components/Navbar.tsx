@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Menu, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { Language } from '../data/translations';
+import { BrandLogo } from './BrandLogo';
 
 export const Navbar = () => {
   const { lang, setLang, t } = useLanguage();
@@ -39,11 +40,13 @@ export const Navbar = () => {
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-8">
-        {/* Zone 1: Brand Name visible on both mobile and desktop with glowing red illumination */}
+        {/* Zone 1: Integrated SDS Logo + Brand Name visible on both mobile and desktop */}
         <a
           href="#home"
-          className="text-[13px] sm:text-base md:text-lg font-display font-bold tracking-wide sm:tracking-wider uppercase text-[#FF2020] red-text-glow flex items-center min-w-0 focus-visible:outline focus-visible:outline-[#FF2020]"
+          className="group text-[12px] sm:text-base md:text-lg font-display font-bold tracking-wide sm:tracking-wider uppercase text-[#FF2020] red-text-glow flex items-center gap-2 sm:gap-3 min-w-0 focus-visible:outline focus-visible:outline-[#FF2020]"
         >
+          <BrandLogo size="md" />
+          <span className="h-4 sm:h-5 w-px bg-[#FF0000]/40 shrink-0" aria-hidden="true" />
           <span className="text-[#FF2020] drop-shadow-[0_0_14px_rgba(255,32,32,0.85)] truncate">
             Sami&apos;s Digital Solutions
           </span>
