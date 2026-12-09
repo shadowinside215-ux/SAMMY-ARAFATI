@@ -4,7 +4,11 @@ import { useLanguage } from '../context/LanguageContext';
 import { Language } from '../data/translations';
 import { BrandLogo } from './BrandLogo';
 
-export const Navbar = () => {
+interface NavbarProps {
+  introRevealed?: boolean;
+}
+
+export const Navbar: React.FC<NavbarProps> = ({ introRevealed = true }) => {
   const { lang, setLang, t } = useLanguage();
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -33,7 +37,11 @@ export const Navbar = () => {
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-200 ${
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
+        introRevealed
+          ? 'opacity-100 translate-y-0 pointer-events-auto'
+          : 'opacity-0 -translate-y-4 pointer-events-none'
+      } ${
         scrolled
           ? 'bg-[#050505]/95 border-b border-[#FF0000]/30 py-3.5'
           : 'bg-gradient-to-b from-[#000000]/90 to-transparent py-5'

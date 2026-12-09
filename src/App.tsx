@@ -3,7 +3,7 @@ import { Routes, Route } from 'react-router-dom';
 import Lenis from 'lenis';
 import { AnimatePresence, motion } from 'motion/react';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
-import { FuturisticCanvas, WarpVisualState } from './three/FuturisticCanvas';
+import { FuturisticCanvas, IntroStage, WarpVisualState } from './three/FuturisticCanvas';
 import { PortalTabVisualSpec } from './three/proceduralTextures';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
@@ -31,6 +31,21 @@ const Portfolio = () => {
     label: '',
     phase: 'idle',
   });
+  const [introStage, setIntroStage] = useState<IntroStage>(() =>
+    prefersReducedMotion() || (typeof window !== 'undefined' && window.scrollY > 40)
+      ? 'revealed'
+      : 'forging'
+  );
+  const introRevealed = introStage === 'revealed';
+
+  // Safety guarantee: ensure Hero & Navbar always reveal even if tab was opened in background
+  useEffect(() => {
+    if (introStage === 'revealed') return;
+    const timer = window.setTimeout(() => {
+      setIntroStage('revealed');
+    }, 3200);
+    return () => window.clearTimeout(timer);
+  }, [introStage]);
 
   const tabSpecs = useMemo<PortalTabVisualSpec[]>(
     () => [
@@ -146,15 +161,34 @@ const Portfolio = () => {
 
   return (
     <div className="min-h-screen bg-[#000000] text-white relative overflow-x-hidden flex flex-col selection:bg-[#FF0000]/40 selection:text-white">
-      {/* Persistent Real-Time Three.js 3D Machine Backdrop + Main Interactive WebGL 3D Tabs */}
+      {/* Persistent Real-Time Three.js 3D SDS Emblem + Main Interactive WebGL 3D Tabs */}
       <ErrorBoundary fallback={null}>
         <FuturisticCanvas
           scrollProgressRef={scrollProgressRef}
           tabSpecs={tabSpecs}
           onPortalJump={handlePortalJump}
           onWarpStateChange={setWarpState}
+          onIntroStageChange={setIntroStage}
         />
       </ErrorBoundary>
+
+      {/* Brief Crimson Ignition Flash at the exact SDS BOOM moment */}
+      <AnimatePresence>
+        {introStage === 'boom' && (
+          <motion.div
+            key="sds-boom-flash"
+            initial={{ opacity: 0.85, scale: 0.85 }}
+            animate={{ opacity: 0, scale: 1.35 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed inset-0 z-30 pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 48%, rgba(255,32,32,0.42) 0%, rgba(180,0,0,0.22) 34%, rgba(0,0,0,0) 72%)',
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Cinematic 3D Portal Transition HUD Flash (strictly Black & Glowing Red) */}
       <AnimatePresence>
@@ -212,9 +246,9 @@ const Portfolio = () => {
       </AnimatePresence>
 
       <div className="relative z-10 flex flex-col min-h-screen">
-        <Navbar />
+        <Navbar introRevealed={introRevealed} />
         <main className="flex-1">
-          <Hero isWarping={warpState.active} />
+          <Hero isWarping={warpState.active} introRevealed={introRevealed} />
           <AboutMe />
           <ProjectsShowcase />
           <Services />

@@ -22,7 +22,7 @@ import {
   PortalTabId,
   PortalTabVisualSpec,
 } from './proceduralTextures';
-import { buildMachineCore } from './MachineCoreBuilder';
+import { buildSdsLogo3D } from './SdsLogoBuilder';
 import {
   buildCircuitEnvironment,
   InteractiveTabHandle,
@@ -33,7 +33,7 @@ import {
 // Module-scoped reusable math helpers to guarantee zero GC in the animation loop
 const _camTargetPos = new THREE.Vector3();
 const _camLookTarget = new THREE.Vector3();
-const _currentLookAt = new THREE.Vector3(0, 0, 0);
+const _currentLookAt = new THREE.Vector3(0, 0.15, 0);
 const _raycaster = new THREE.Raycaster();
 const _pointerNdc = new THREE.Vector2();
 const _tabWorldPos = new THREE.Vector3();
@@ -45,6 +45,10 @@ const _warpEndPos = new THREE.Vector3();
 const _warpDir = new THREE.Vector3();
 const _forwardZ = new THREE.Vector3(0, 0, -1);
 const _warpQuat = new THREE.Quaternion();
+const _forgedColor = new THREE.Color(0x160404);
+const _ignitedColor = new THREE.Color(0xdc0606);
+
+export type IntroStage = 'forging' | 'boom' | 'revealed';
 
 export interface WarpVisualState {
   active: boolean;
@@ -57,6 +61,7 @@ interface FuturisticCanvasProps {
   tabSpecs: PortalTabVisualSpec[];
   onPortalJump: (targetSelector: string) => void;
   onWarpStateChange?: (state: WarpVisualState) => void;
+  onIntroStageChange?: (stage: IntroStage) => void;
 }
 
 interface ActiveWarpSequence {
@@ -73,6 +78,11 @@ function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
+function easeOutCubic(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - c, 3);
+}
+
 function easeOutExpo(t: number): number {
   return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
 }
@@ -86,11 +96,16 @@ function isInteractiveDomElement(target: EventTarget | null): boolean {
   );
 }
 
+const INTRO_BOOM_TIME = 1.25;
+const INTRO_REVEAL_TIME = 1.72;
+const INTRO_INTERACT_TIME = 2.08;
+
 export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
   scrollProgressRef,
   tabSpecs,
   onPortalJump,
   onWarpStateChange,
+  onIntroStageChange,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -99,6 +114,7 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
   const tabSpecsRef = useRef<PortalTabVisualSpec[]>(tabSpecs);
   const onPortalJumpRef = useRef(onPortalJump);
   const onWarpStateChangeRef = useRef(onWarpStateChange);
+  const onIntroStageChangeRef = useRef(onIntroStageChange);
   const interactiveTabsRef = useRef<InteractiveTabHandle[]>([]);
 
   useEffect(() => {
@@ -108,6 +124,10 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
   useEffect(() => {
     onWarpStateChangeRef.current = onWarpStateChange;
   }, [onWarpStateChange]);
+
+  useEffect(() => {
+    onIntroStageChangeRef.current = onIntroStageChange;
+  }, [onIntroStageChange]);
 
   // Redraw the 3D tab textures seamlessly when switching EN / FR / AR
   useEffect(() => {
@@ -143,6 +163,7 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       });
     } catch {
       setContextLost(true);
+      onIntroStageChangeRef.current?.('revealed');
       return;
     }
 
@@ -158,13 +179,27 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x000000);
-    scene.fog = new THREE.FogExp2(0x000000, 0.036);
+    scene.fog = new THREE.FogExp2(0x000000, 0.032);
 
     const BASE_FOV = 48;
     const camera = new THREE.PerspectiveCamera(BASE_FOV, width / height, 0.1, 130);
-    camera.position.set(0, 2.0, 9.2);
 
-    // Studio environment reflections for metallic dark carbon-steel components
+    // Skip intro animation automatically if reduced motion is enabled or page loaded scrolled down
+    const skipIntroInitially = reducedMotion || window.scrollY > 40;
+    let introStage: IntroStage = skipIntroInitially ? 'revealed' : 'forging';
+    let introElapsed = skipIntroInitially ? 10 : 0;
+
+    if (skipIntroInitially) {
+      camera.position.set(0, 2.0, 9.2);
+      _currentLookAt.set(0, 0, 0);
+      onIntroStageChangeRef.current?.('revealed');
+    } else {
+      camera.position.set(0, 0.25, 8.4);
+      _currentLookAt.set(0, 0.15, 0);
+      onIntroStageChangeRef.current?.('forging');
+    }
+
+    // Studio environment reflections for metallic carbon-steel + glowing crimson bevels
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
@@ -173,19 +208,19 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
     pmremGenerator.dispose();
 
     // Lighting rig: strictly monochrome dark + crimson/red key & rim lights
-    const hemiLight = new THREE.HemisphereLight(0x2a0505, 0x050505, 0.8);
+    const hemiLight = new THREE.HemisphereLight(0x3a0606, 0x050505, 0.9);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.25);
-    keyLight.position.set(6, 9, 7);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    keyLight.position.set(5, 8, 9);
     scene.add(keyLight);
 
-    const rimLightLeft = new THREE.DirectionalLight(0xff0000, 2.5);
-    rimLightLeft.position.set(-8, 4, -5);
+    const rimLightLeft = new THREE.DirectionalLight(0xff0000, 2.8);
+    rimLightLeft.position.set(-8, 4, -4);
     scene.add(rimLightLeft);
 
-    const rimLightRight = new THREE.DirectionalLight(0xff2020, 2.0);
-    rimLightRight.position.set(8, -2, -6);
+    const rimLightRight = new THREE.DirectionalLight(0xff2020, 2.4);
+    rimLightRight.position.set(8, -2, -5);
     scene.add(rimLightRight);
 
     // Procedural textures
@@ -226,9 +261,9 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       contact: createInteractiveTabTexture(getSpec('contact'), maxAniso),
     };
 
-    // Build Core & Interactive Environment
-    const core = buildMachineCore(glowTex, roughnessTex);
-    scene.add(core.group);
+    // Build 3D Sculpted SDS Logo Emblem + Circuit Environment
+    const sds = buildSdsLogo3D(glowTex, roughnessTex);
+    scene.add(sds.group);
 
     const env = buildCircuitEnvironment(
       gridTex,
@@ -242,36 +277,42 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
 
     const hitMeshes = env.interactiveTabs.map((t) => t.hitMesh);
 
-    // Track portrait/landscape state so the Machine Core sits cleanly behind the Hero tabs with zero clipping
     let isPortraitViewport = width / Math.max(1, height) < 1.05;
+    let sdsIntroScale = 1.0;
+    let sdsHeroScale = 1.0;
 
     /**
-     * Exact perspective-frustum organizer for the 3 main Three.js 3D tabs:
-     * - Placed strictly IN FRONT of the entire spinning 3D Machine Core (guaranteed Z-clearance so
-     *   no gyro ring, cooling blade, stator shield, or satellite ever clips or covers a tab).
-     * - Desktop / Landscape: clean 3-column curved 3D console neatly BELOW the upper hero headline.
-     * - Mobile / Portrait: clean 3-row vertical 3D cascade neatly BELOW the upper hero headline,
-     *   sized wide & crisp so every word is effortless to read and tap with zero overlap.
+     * Exact perspective-frustum organizer for both the 3D SDS emblem and the 3 interactive 3D tabs:
+     * - Guarantees the 3D SDS emblem fits cleanly on narrow mobile phones without cropping.
+     * - Places the 3 interactive 3D tabs cleanly in front of the 3D SDS emblem with zero overlap.
      */
-    const updateResponsiveTabLayout = (immediate = false) => {
+    const updateResponsiveLayout = (immediate = false) => {
       const aspect = width / Math.max(1, height);
       isPortraitViewport = aspect < 1.05;
       const fovRad = THREE.MathUtils.degToRad(BASE_FOV);
 
-      // Camera at scroll=0 sits at (0, 2.0, 9.2) looking toward (0, 0, 0)
+      // Fit the 6.8-unit wide 3D SDS emblem comfortably inside the intro frustum on both phone and desktop
+      const introHalfH = 7.8 * Math.tan(fovRad * 0.5);
+      const introHalfW = introHalfH * aspect;
+      sdsIntroScale = THREE.MathUtils.clamp((introHalfW * 1.72) / 6.8, 0.44, 1.12);
+
+      const heroBackHalfH = (9.2 + 2.65) * Math.tan(fovRad * 0.5);
+      const heroBackHalfW = heroBackHalfH * aspect;
+      sdsHeroScale = isPortraitViewport
+        ? THREE.MathUtils.clamp((heroBackHalfW * 1.72) / 6.8, 0.54, 0.92)
+        : THREE.MathUtils.clamp((heroBackHalfW * 1.12) / 6.8, 0.85, 1.24);
+
       const camZ0 = 9.2;
       const camY0 = 2.0;
       const sightLen = Math.hypot(camY0, camZ0);
 
       if (isPortraitViewport) {
-        // Place all 3 stacked 3D tabs at z = 3.25 (well in front of the core whose frontmost edge is at z <= +0.55)
         const zBase = 3.25;
         const distAlongRay = ((camZ0 - zBase) / camZ0) * sightLen;
         const yAxis = camY0 * (zBase / camZ0);
         const halfH = distAlongRay * Math.tan(fovRad * 0.5);
         const halfW = halfH * aspect;
 
-        // Generous width (~88% viewport) AND vertical fit cleanly in the lower 50% below the subtitle
         const maxScaleW = (halfW * 1.78) / INTERACTIVE_TAB_WIDTH;
         const availableH = halfH * 0.98;
         const maxScaleH = availableH / (INTERACTIVE_TAB_HEIGHT * 3.28);
@@ -280,7 +321,6 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
         const tabH = INTERACTIVE_TAB_HEIGHT * tabScale;
         const gap = Math.max(0.11, tabH * 0.14);
         const stepY = tabH + gap;
-        // Center the 3-row stack cleanly below the hero subtitle with clean bottom margin
         const middleY = yAxis - halfH * 0.44;
 
         const portraitSlots: Record<
@@ -308,7 +348,6 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
           }
         }
       } else {
-        // Horizontal curved 3D console cleanly in front of the core (frontmost core edge <= +1.4)
         const zSide = 2.45;
         const zCenter = 2.85;
         const distAlongRay = ((camZ0 - zSide) / camZ0) * sightLen;
@@ -349,15 +388,34 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
         }
       }
     };
-    updateResponsiveTabLayout(true);
+    updateResponsiveLayout(true);
 
-    // Initialize Machine Core depth immediately so frame 0 has zero clipping behind the 3D tabs
-    core.group.position.set(
-      0,
-      isPortraitViewport ? 0.85 : 0.32,
-      isPortraitViewport ? -2.85 : -2.35
-    );
-    core.group.scale.setScalar(isPortraitViewport ? 0.84 : 0.94);
+    // Initialize SDS logo state immediately for frame 0
+    if (skipIntroInitially) {
+      sds.pieces.forEach((p) => {
+        p.group.position.copy(p.targetPos);
+        p.group.rotation.set(0, 0, 0);
+      });
+      sds.bodyMaterial.color.copy(_ignitedColor);
+      sds.bodyMaterial.emissiveIntensity = 1.35;
+      sds.circuitMaterial.emissiveIntensity = 1.35;
+      sds.forgeSparks.visible = false;
+      sds.coreHalo.material.opacity = 0.26;
+      sds.coreLight.intensity = 16;
+      sds.group.position.set(
+        0,
+        isPortraitViewport ? 1.45 : 0.72,
+        isPortraitViewport ? -2.9 : -2.65
+      );
+      sds.group.scale.setScalar(sdsHeroScale);
+    } else {
+      sds.group.position.set(0, 0.15, 0);
+      sds.group.scale.setScalar(sdsIntroScale);
+      for (const tab of env.interactiveTabs) {
+        tab.group.visible = false;
+        tab.rearMaterial.depthWrite = false;
+      }
+    }
 
     // Redraw crisp 3D CanvasTextures once Chakra Petch & JetBrains Mono finish loading
     let disposed = false;
@@ -377,7 +435,7 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
     // Optional GPU Bloom Post-Processing (disabled on software WebGL & small mobile devices)
     let composer: EffectComposer | null = null;
     let bloomPass: UnrealBloomPass | null = null;
-    const BASE_BLOOM = 0.36;
+    const BASE_BLOOM = 0.38;
     if (!isSoftwareGl && !isMobile) {
       composer = new EffectComposer(renderer);
       composer.setPixelRatio(pixelRatio);
@@ -386,8 +444,8 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       bloomPass = new UnrealBloomPass(
         new THREE.Vector2(width, height),
         BASE_BLOOM,
-        0.42,
-        0.72
+        0.44,
+        0.7
       );
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
@@ -398,13 +456,30 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       renderer.compile(scene, camera);
     }
 
-    // Pointer tracking, throttled raycasting, & 3D portal fly-through warp state
+    // Pointer tracking, scroll-safe raycasting, & 3D portal fly-through warp state
     const mouseTarget = { x: 0, y: 0 };
     const mouseSmoothed = { x: 0, y: 0 };
     let hoveredTab: InteractiveTabHandle | null = null;
     let lastRaycastMs = 0;
     let activeWarp: ActiveWarpSequence | null = null;
     let currentRoll = 0;
+
+    // Track pointer down coordinates & scrollY so dragging/scrolling NEVER triggers an accidental tab click
+    let pointerDownX = 0;
+    let pointerDownY = 0;
+    let pointerDownScrollY = 0;
+
+    const getHeroScrollRatio = (): number => {
+      return window.scrollY / Math.max(1, window.innerHeight);
+    };
+
+    const areTabsInteractiveNow = (): boolean => {
+      if (activeWarp) return false;
+      if (introStage !== 'revealed' || introElapsed < INTRO_INTERACT_TIME) return false;
+      // Lock out clicks as soon as the user scrolls past the Hero tabs
+      if (getHeroScrollRatio() > 0.28) return false;
+      return true;
+    };
 
     const clearHoverCursor = () => {
       if (hoveredTab) {
@@ -425,12 +500,10 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
 
       clearHoverCursor();
 
-      // Snapshot camera origin & clicked 3D portal geometry in world coordinates
       _warpStartPos.copy(camera.position);
       _warpStartLook.copy(_currentLookAt);
       tab.group.getWorldPosition(_tabWorldPos);
 
-      // Compute outward normal of the clicked 3D portal screen
       _tabForward.set(0, 0, 1).applyQuaternion(tab.group.quaternion).normalize();
       _warpMidPos.copy(_tabWorldPos).addScaledVector(_tabForward, 2.25);
       _warpEndPos.copy(_tabWorldPos).addScaledVector(_tabForward, -4.6);
@@ -458,14 +531,15 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       clientX: number,
       clientY: number
     ): InteractiveTabHandle | null => {
-      if (activeWarp || scrollProgressRef.current > 0.16) return null;
+      if (!areTabsInteractiveNow()) return null;
       _pointerNdc.set((clientX / width) * 2 - 1, -(clientY / height) * 2 + 1);
       _raycaster.setFromCamera(_pointerNdc, camera);
       const hits = _raycaster.intersectObjects(hitMeshes, false);
       if (hits.length === 0) return null;
       const tabId = hits[0].object.userData.tabId as PortalTabId | undefined;
       if (!tabId) return null;
-      return env.interactiveTabs.find((t) => t.id === tabId) || null;
+      const found = env.interactiveTabs.find((t) => t.id === tabId) || null;
+      return found && found.group.visible ? found : null;
     };
 
     const handlePointerMove = (e: PointerEvent) => {
@@ -477,7 +551,7 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       if (now - lastRaycastMs < 24) return;
       lastRaycastMs = now;
 
-      if (activeWarp || scrollProgressRef.current > 0.16 || isInteractiveDomElement(e.target)) {
+      if (!areTabsInteractiveNow() || isInteractiveDomElement(e.target)) {
         clearHoverCursor();
         return;
       }
@@ -488,8 +562,12 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
     };
 
     const handlePointerDown = (e: PointerEvent) => {
+      pointerDownX = e.clientX;
+      pointerDownY = e.clientY;
+      pointerDownScrollY = window.scrollY;
+
       if (e.pointerType === 'mouse') return;
-      if (activeWarp || scrollProgressRef.current > 0.16 || isInteractiveDomElement(e.target)) return;
+      if (!areTabsInteractiveNow() || isInteractiveDomElement(e.target)) return;
       const hitTab = raycastTabsAtClientPoint(e.clientX, e.clientY);
       if (hitTab) {
         hoveredTab = hitTab;
@@ -497,8 +575,13 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
     };
 
     const handlePointerClick = (e: MouseEvent) => {
-      if (activeWarp || scrollProgressRef.current > 0.16) return;
+      if (!areTabsInteractiveNow()) return;
       if (isInteractiveDomElement(e.target)) return;
+
+      // Reject clicks if user dragged or scrolled between pointerdown and click
+      const dragDist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
+      const scrollDelta = Math.abs(window.scrollY - pointerDownScrollY);
+      if (dragDist > 10 || scrollDelta > 6) return;
 
       const hitTab = raycastTabsAtClientPoint(e.clientX, e.clientY);
       if (hitTab) {
@@ -507,9 +590,19 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       }
     };
 
+    // If user starts scrolling during the opening intro, gracefully complete the intro so scrolling is never blocked
+    const handleScrollDuringIntro = () => {
+      if (introStage !== 'revealed' && window.scrollY > 36) {
+        introElapsed = Math.max(introElapsed, INTRO_INTERACT_TIME + 0.5);
+        introStage = 'revealed';
+        onIntroStageChangeRef.current?.('revealed');
+      }
+    };
+
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerdown', handlePointerDown, { passive: true });
     window.addEventListener('click', handlePointerClick);
+    window.addEventListener('scroll', handleScrollDuringIntro, { passive: true });
 
     const handleResize = () => {
       width = window.innerWidth;
@@ -526,7 +619,7 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       if (bloomPass) {
         bloomPass.resolution.set(width, height);
       }
-      updateResponsiveTabLayout();
+      updateResponsiveLayout();
     };
     window.addEventListener('resize', handleResize);
 
@@ -543,9 +636,25 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       const elapsed = (nowMs - startTimeMs) / 1000;
       lastTimeMs = nowMs;
 
-      const scroll = Math.max(0, Math.min(1, scrollProgressRef.current));
+      if (!reducedMotion) {
+        introElapsed += delta;
+      }
 
-      if (scroll > 0.16 && hoveredTab) {
+      // Advance opening intro stage cleanly: forging -> boom -> revealed
+      if (introStage === 'forging' && introElapsed >= INTRO_BOOM_TIME) {
+        introStage = 'boom';
+        onIntroStageChangeRef.current?.('boom');
+      }
+      if (introStage === 'boom' && introElapsed >= INTRO_REVEAL_TIME) {
+        introStage = 'revealed';
+        onIntroStageChangeRef.current?.('revealed');
+      }
+
+      const scroll = Math.max(0, Math.min(1, scrollProgressRef.current));
+      const heroScrollRatio = getHeroScrollRatio();
+
+      // Clear hover state immediately if scrolled past the tabs
+      if (!areTabsInteractiveNow() && hoveredTab) {
         clearHoverCursor();
       }
 
@@ -554,19 +663,173 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       mouseSmoothed.x = THREE.MathUtils.damp(mouseSmoothed.x, mouseTarget.x * motionMult, 4.5, delta);
       mouseSmoothed.y = THREE.MathUtils.damp(mouseSmoothed.y, mouseTarget.y * motionMult, 4.5, delta);
 
-      // Natural scroll-based camera pose
-      const scrollCamZ = Math.max(5.2, 9.2 - Math.sin(scroll * Math.PI * 0.85) * 3.2 - scroll * 1.1);
-      const scrollCamX = Math.sin(scroll * Math.PI * 2.1) * 2.8 + mouseSmoothed.x * 0.85;
-      const scrollCamY = 0.75 + Math.cos(scroll * Math.PI * 1.6) * 1.25 + mouseSmoothed.y * 0.45;
+      // Scroll-based camera pose once revealed
+      const scrollCamZ = Math.max(5.8, 9.2 - Math.sin(scroll * Math.PI * 0.85) * 2.4 - scroll * 0.9);
+      const scrollCamX = Math.sin(scroll * Math.PI * 1.8) * 2.1 + mouseSmoothed.x * 0.75;
+      const scrollCamY = 0.75 + Math.cos(scroll * Math.PI * 1.6) * 1.25 + mouseSmoothed.y * 0.42;
 
       let warpIntensity = 0;
-      let coreBoost = 1;
+      let boomBloomBoost = 0;
 
+      // --- 1. 3D SDS EMBLEM FORGING, BOOM IGNITION & LIVING SCULPTURAL ANIMATION ---
+      if (introElapsed < INTRO_BOOM_TIME) {
+        // PHASE 1: FORGING — 3D SDS letters & circuit traces fly in and lock together like molten cyber steel
+        const forgeOverall = introElapsed / INTRO_BOOM_TIME;
+        for (const piece of sds.pieces) {
+          const localP = easeOutCubic((introElapsed - piece.delay) / piece.duration);
+          piece.group.position.lerpVectors(piece.startPos, piece.targetPos, localP);
+          piece.group.rotation.set(
+            piece.startRot.x * (1 - localP),
+            piece.startRot.y * (1 - localP),
+            piece.startRot.z * (1 - localP)
+          );
+        }
+
+        sds.bodyMaterial.color.copy(_forgedColor);
+        sds.bodyMaterial.emissiveIntensity = 0.16 + forgeOverall * 0.42;
+        sds.wireMaterial.opacity = 0.85 + Math.sin(elapsed * 24) * 0.15;
+        sds.circuitMaterial.emissiveIntensity = 0.35 + forgeOverall * 0.85;
+        sds.coreHalo.material.opacity = 0.08 + forgeOverall * 0.14;
+        sds.coreLight.intensity = 4 + forgeOverall * 10;
+
+        // Converging forging energy sparks spiraling inward into the assembling SDS core
+        sds.forgeSparks.visible = true;
+        const posAttr = sds.forgeSparks.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const arr = posAttr.array as Float32Array;
+        const count = sds.sparkBaseRadius.length;
+        const inwardScale = Math.max(0.08, 1 - easeInOutCubic(forgeOverall));
+        const swirlAngle = forgeOverall * 2.4;
+        const cosA = Math.cos(swirlAngle);
+        const sinA = Math.sin(swirlAngle);
+
+        for (let i = 0; i < count; i++) {
+          const r = sds.sparkBaseRadius[i] * inwardScale;
+          const dx = sds.sparkDirs[i * 3];
+          const dy = sds.sparkDirs[i * 3 + 1];
+          const dz = sds.sparkDirs[i * 3 + 2];
+          arr[i * 3] = (dx * cosA - dz * sinA) * r;
+          arr[i * 3 + 1] = dy * r;
+          arr[i * 3 + 2] = (dx * sinA + dz * cosA) * r;
+        }
+        posAttr.needsUpdate = true;
+        sds.forgeSparkMat.opacity = 0.55 + forgeOverall * 0.45;
+        sds.forgeSparkMat.size = 0.22 + forgeOverall * 0.12;
+
+        // Subtle dramatic build rotation while forging
+        sds.group.position.set(0, 0.15, 0);
+        sds.group.scale.setScalar(sdsIntroScale);
+        sds.group.rotation.set(
+          0.08 * (1 - forgeOverall),
+          -0.28 * (1 - forgeOverall),
+          0
+        );
+      } else {
+        // Ensure all SDS pieces are 100% locked into assembled position
+        for (const piece of sds.pieces) {
+          piece.group.position.copy(piece.targetPos);
+          piece.group.rotation.set(0, 0, 0);
+        }
+
+        const timeSinceBoom = introElapsed - INTRO_BOOM_TIME;
+        const boomPeak = Math.exp(-timeSinceBoom * 4.4);
+        const boomFlash = Math.exp(-timeSinceBoom * 7.5);
+        boomBloomBoost = boomPeak * 1.05;
+
+        // PHASE 2 BOOM -> LIVING GLOWING RED SDS MATERIAL
+        sds.bodyMaterial.color.copy(_ignitedColor);
+        const livingPulse = Math.sin(elapsed * 2.4) * 0.16;
+        sds.bodyMaterial.emissiveIntensity = 1.25 + livingPulse + boomPeak * 2.35 + warpIntensity * 1.2;
+        sds.wireMaterial.opacity = 0.72 + boomPeak * 0.28;
+        sds.circuitMaterial.emissiveIntensity = 1.3 + Math.sin(elapsed * 3.1) * 0.22 + boomPeak * 1.9;
+
+        // Sequential glowing energy wave across the 5 top-right & 5 bottom-left SDS dash bars
+        sds.dashMaterials.forEach((mat, idx) => {
+          const wave = Math.sin(elapsed * 4.6 - idx * 0.75) * 0.5 + 0.5;
+          mat.emissiveIntensity = 0.85 + wave * 1.15 + boomPeak * 2.2;
+        });
+
+        // Expanding 3D BOOM Shockwave Rings (0.0s -> 0.85s after BOOM)
+        if (timeSinceBoom < 0.9) {
+          const ringP = easeOutExpo(timeSinceBoom / 0.85);
+          sds.shockwaveRingA.visible = true;
+          sds.shockwaveRingA.scale.setScalar(0.35 + ringP * 11.2);
+          sds.shockwaveMatA.opacity = Math.max(0, (1 - ringP) * 0.95);
+
+          sds.shockwaveRingB.visible = true;
+          sds.shockwaveRingB.scale.setScalar(0.25 + ringP * 8.4);
+          sds.shockwaveRingB.rotation.z = ringP * 1.3;
+          sds.shockwaveMatB.opacity = Math.max(0, (1 - ringP) * 0.78);
+        } else {
+          sds.shockwaveRingA.visible = false;
+          sds.shockwaveRingB.visible = false;
+        }
+
+        // Radial Boom Spark Burst exploding outward from SDS (0.0s -> 1.1s after BOOM)
+        if (timeSinceBoom < 1.15 && !skipIntroInitially) {
+          sds.forgeSparks.visible = true;
+          const burstP = easeOutExpo(timeSinceBoom / 1.1);
+          const posAttr = sds.forgeSparks.geometry.getAttribute('position') as THREE.BufferAttribute;
+          const arr = posAttr.array as Float32Array;
+          const count = sds.sparkBaseRadius.length;
+          for (let i = 0; i < count; i++) {
+            const r = 0.25 + sds.sparkBaseRadius[i] * burstP * 2.85;
+            arr[i * 3] = sds.sparkDirs[i * 3] * r;
+            arr[i * 3 + 1] = sds.sparkDirs[i * 3 + 1] * r;
+            arr[i * 3 + 2] = sds.sparkDirs[i * 3 + 2] * r;
+          }
+          posAttr.needsUpdate = true;
+          sds.forgeSparkMat.opacity = Math.max(0, (1 - burstP) * 0.95);
+          sds.forgeSparkMat.size = 0.34 * (1 - burstP * 0.5);
+        } else {
+          sds.forgeSparks.visible = false;
+        }
+
+        // Volumetric red backlight halo & sculptural lights
+        const haloPulse = 1 + Math.sin(elapsed * 2.2) * 0.06 + boomFlash * 0.45;
+        sds.coreHalo.scale.set(9.4 * haloPulse, 4.8 * haloPulse, 1);
+        sds.coreHalo.material.opacity = 0.24 + boomPeak * 0.36;
+        sds.coreLight.intensity = 15 + Math.sin(elapsed * 2.4) * 3 + boomPeak * 34;
+        sds.accentLightLeft.intensity = 4.5 + boomPeak * 12;
+        sds.accentLightRight.intensity = 4.5 + boomPeak * 12;
+
+        // Smooth SDS spatial staging: Center hero stage during BOOM -> glides behind Hero tabs -> persistent 3D backdrop on scroll
+        if (introElapsed < INTRO_REVEAL_TIME) {
+          const recoilPop = 1 + boomFlash * 0.09;
+          sds.group.position.set(0, 0.15, boomFlash * 0.35);
+          sds.group.scale.setScalar(sdsIntroScale * recoilPop);
+          sds.group.rotation.set(0, Math.sin(timeSinceBoom * 3.5) * 0.04, 0);
+        } else {
+          const heroBlend = 1 - THREE.MathUtils.smoothstep(heroScrollRatio, 0.08, 0.85);
+          const targetSdsY =
+            (isPortraitViewport ? 1.45 : 0.72) * heroBlend +
+            0.12 * (1 - heroBlend) +
+            Math.sin(elapsed * 1.05) * 0.08;
+          const targetSdsZ = (isPortraitViewport ? -2.9 : -2.65) * heroBlend + -1.85 * (1 - heroBlend);
+          const targetSdsScale = sdsHeroScale * (0.94 + 0.06 * (1 - heroBlend));
+
+          sds.group.position.y = THREE.MathUtils.damp(sds.group.position.y, targetSdsY, 3.8, delta);
+          sds.group.position.z = THREE.MathUtils.damp(sds.group.position.z, targetSdsZ, 3.8, delta);
+          const nextScale = THREE.MathUtils.damp(sds.group.scale.x, targetSdsScale, 3.8, delta);
+          sds.group.scale.setScalar(nextScale);
+
+          // Graceful sculptural 3D sway so "SDS" always reads clearly while feeling unmistakably 3D
+          const targetRotY =
+            Math.sin(elapsed * 0.48) * 0.22 +
+            Math.sin(scroll * Math.PI * 1.8) * 0.32 +
+            mouseSmoothed.x * 0.16;
+          const targetRotX =
+            Math.cos(elapsed * 0.38) * 0.07 - mouseSmoothed.y * 0.08;
+
+          sds.group.rotation.y = THREE.MathUtils.damp(sds.group.rotation.y, targetRotY, 4.2, delta);
+          sds.group.rotation.x = THREE.MathUtils.damp(sds.group.rotation.x, targetRotX, 4.2, delta);
+        }
+      }
+
+      // --- 2. CAMERA CHOREOGRAPHY (INTRO -> WARP PORTAL -> NORMAL SCROLL) ---
       if (activeWarp) {
         const progress = Math.min(1, (nowMs - activeWarp.startTimeMs) / activeWarp.durationMs);
 
         if (progress < 0.28) {
-          // Phase 1: Target Lock & 3D Portal Ignition
           const p1 = easeInOutCubic(progress / 0.28);
           camera.position.lerpVectors(_warpStartPos, _warpMidPos, p1 * 0.78);
           _currentLookAt.lerpVectors(_warpStartLook, _tabWorldPos, p1);
@@ -579,9 +842,7 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
           camera.updateProjectionMatrix();
 
           warpIntensity = p1 * 0.36;
-          coreBoost = 1 + p1 * 2.8;
         } else if (progress < 0.66) {
-          // Phase 2: 3D Portal Breach & Hyper-Warp Tunnel Fly-Through
           const p2 = (progress - 0.28) / 0.38;
           const eased = easeInOutCubic(p2);
 
@@ -605,14 +866,12 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
           camera.updateProjectionMatrix();
 
           warpIntensity = 0.48 + Math.sin(p2 * Math.PI) * 0.52;
-          coreBoost = 4.3;
 
           if (!activeWarp.hasJumped && progress >= 0.56) {
             activeWarp.hasJumped = true;
             onPortalJumpRef.current(activeWarp.tab.targetSelector);
           }
         } else {
-          // Phase 3: Spatial Deceleration & Section Arrival
           const p3 = (progress - 0.66) / 0.34;
           const eased = easeOutExpo(p3);
 
@@ -638,7 +897,6 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
           camera.updateProjectionMatrix();
 
           warpIntensity = (1 - eased) * 0.55;
-          coreBoost = 1 + (1 - eased) * 2.0;
         }
 
         // Stream 3D octagonal red warp tunnel around camera's forward vector
@@ -680,12 +938,33 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
             phase: 'idle',
           });
         }
+      } else if (introElapsed < INTRO_REVEAL_TIME) {
+        // Intro Camera: Smooth push-in during SDS forging + crisp recoil punch on BOOM!
+        const forgeP = Math.min(1, introElapsed / INTRO_BOOM_TIME);
+        const boomElapsed = Math.max(0, introElapsed - INTRO_BOOM_TIME);
+        const boomPunch = introElapsed >= INTRO_BOOM_TIME ? Math.exp(-boomElapsed * 7.5) : 0;
+        const microShakeX =
+          introElapsed >= INTRO_BOOM_TIME ? Math.sin(boomElapsed * 64) * 0.07 * boomPunch : 0;
+        const microShakeY =
+          introElapsed >= INTRO_BOOM_TIME ? Math.cos(boomElapsed * 52) * 0.05 * boomPunch : 0;
+
+        const targetZ = 8.4 - easeOutCubic(forgeP) * 0.95 + boomPunch * 0.55;
+        camera.position.set(microShakeX, 0.25 + microShakeY, targetZ);
+        _currentLookAt.set(0, 0.15, 0);
+        camera.lookAt(_currentLookAt);
+
+        camera.fov = BASE_FOV + boomPunch * 5.5;
+        camera.updateProjectionMatrix();
+
+        if (bloomPass) {
+          bloomPass.strength = BASE_BLOOM + boomBloomBoost;
+        }
       } else {
-        // Normal smooth scroll choreography
+        // Normal smooth Hero & Scroll camera choreography
         _camTargetPos.set(scrollCamX, scrollCamY, scrollCamZ);
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, _camTargetPos.x, 3.8, delta);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, _camTargetPos.y, 3.8, delta);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, _camTargetPos.z, 3.8, delta);
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, _camTargetPos.x, 3.6, delta);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, _camTargetPos.y, 3.6, delta);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, _camTargetPos.z, 3.6, delta);
 
         _camLookTarget.set(mouseSmoothed.x * 0.35, -scroll * 0.35 + mouseSmoothed.y * 0.2, 0);
         _currentLookAt.x = THREE.MathUtils.damp(_currentLookAt.x, _camLookTarget.x, 4.2, delta);
@@ -697,58 +976,24 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
           camera.fov = THREE.MathUtils.damp(camera.fov, BASE_FOV, 8, delta);
           camera.updateProjectionMatrix();
         }
-        if (bloomPass && Math.abs(bloomPass.strength - BASE_BLOOM) > 0.01) {
-          bloomPass.strength = THREE.MathUtils.damp(bloomPass.strength, BASE_BLOOM, 6, delta);
+        if (bloomPass) {
+          const targetBloom = BASE_BLOOM + boomBloomBoost;
+          bloomPass.strength = THREE.MathUtils.damp(bloomPass.strength, targetBloom, 6, delta);
         }
         if (env.warpTunnel.group.visible) {
           env.warpTunnel.group.visible = false;
         }
       }
 
+      // --- 3. CIRCUIT ENVIRONMENT & SCROLL-GATED 3D NAVIGATION TABS ---
       if (!reducedMotion) {
-        const hoverBoost = hoveredTab ? 1.45 : 1.0;
-        const speedFactor = coreBoost * hoverBoost;
-
-        // Keep the full spinning 3D Machine Core recessed cleanly behind the Hero tabs (zero occlusion),
-        // then smoothly bring it forward to center stage as the user scrolls into the rest of the site
-        const heroBlend = 1 - THREE.MathUtils.smoothstep(scroll, 0.04, 0.24);
-        const targetCoreY = (isPortraitViewport ? 0.85 : 0.32) * heroBlend;
-        const targetCoreZ = (isPortraitViewport ? -2.85 : -2.35) * heroBlend;
-        const targetCoreScale = 1 - (isPortraitViewport ? 0.16 : 0.06) * heroBlend;
-
-        core.group.position.y = THREE.MathUtils.damp(core.group.position.y, targetCoreY, 5, delta);
-        core.group.position.z = THREE.MathUtils.damp(core.group.position.z, targetCoreZ, 5, delta);
-        const nextCoreScale = THREE.MathUtils.damp(core.group.scale.x, targetCoreScale, 5, delta);
-        core.group.scale.setScalar(nextCoreScale);
-
-        core.innerCrystal.rotation.y += delta * 0.42 * speedFactor;
-        core.innerCrystal.rotation.x += delta * 0.25 * speedFactor;
-        core.wireCage.rotation.y -= delta * 0.28 * speedFactor;
-        core.wireCage.rotation.z += delta * 0.16 * speedFactor;
-
-        core.gyroRingA.rotation.z += delta * 0.55 * speedFactor;
-        core.gyroRingA.rotation.y += delta * 0.22 * speedFactor;
-        core.gyroRingB.rotation.x -= delta * 0.42 * speedFactor;
-        core.gyroRingB.rotation.z += delta * 0.18 * speedFactor;
-        core.gyroRingC.rotation.y += delta * 0.35 * speedFactor;
-        core.gyroRingC.rotation.x += delta * 0.14 * speedFactor;
-
-        core.statorGroup.rotation.y = -elapsed * 0.12 - scroll * 1.8;
-        core.satellitesGroup.rotation.y += delta * 0.38 * speedFactor;
-        core.satellitesGroup.rotation.x = Math.sin(elapsed * 0.4) * 0.18;
-
-        // Subtle crimson volumetric pulse (calibrated so hero typography stays razor sharp)
-        const pulse = 1 + Math.sin(elapsed * 2.2) * 0.07 + warpIntensity * 0.42;
-        core.coreHalo.scale.set(5.2 * pulse, 5.2 * pulse, 1);
-        core.coreLight.intensity = 14 + Math.sin(elapsed * 2.4) * 3 + scroll * 6 + warpIntensity * 28;
-
         for (const mat of env.pulseMaterials) {
           mat.uniforms.uTime.value = elapsed * (1 + warpIntensity * 0.8);
         }
 
-        // The 3 Main Interactive Three.js 3D Navigation Tabs — cleanly in front of the core
-        const heroVisibility = 1 - THREE.MathUtils.smoothstep(scroll, 0.04, 0.17);
-        for (const tab of env.interactiveTabs) {
+        // Scroll-away disappearance & staggered technological 3D pop-in when scrolling back up:
+        // Each 3D tab staggers slightly (01 -> 02 -> 03) with crisp 3D depth unfold and glowing edge flare.
+        env.interactiveTabs.forEach((tab, idx) => {
           const isHovered = hoveredTab === tab;
           const isActivated = activeWarp?.tab === tab;
 
@@ -760,6 +1005,37 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
             delta
           );
 
+          // Per-tab staggered scroll window so tabs retract smoothly on scroll down & cascade back up technologically
+          const staggerOffset = idx * 0.045;
+          const scrollTabVisibility =
+            1 - THREE.MathUtils.smoothstep(heroScrollRatio, 0.08 + staggerOffset, 0.34 + staggerOffset);
+
+          // Staggered post-boom reveal (01 -> 02 -> 03) right after the SDS boom ignition
+          const tabIntroDelay = INTRO_REVEAL_TIME + 0.08 + idx * 0.12;
+          const introReveal = skipIntroInitially
+            ? 1
+            : easeOutCubic((introElapsed - tabIntroDelay) / 0.56);
+
+          // Smooth damped presence so scroll pop-in/out feels fluid and cinematic like a holographic console
+          const rawPresence = Math.max(scrollTabVisibility * introReveal, tab.activateAmount);
+          const prevPresence = (tab.group.userData.smoothPresence as number | undefined) ?? 0;
+          const smoothPresence = THREE.MathUtils.damp(
+            prevPresence,
+            rawPresence,
+            rawPresence > prevPresence ? 7.5 : 10.5,
+            delta
+          );
+          tab.group.userData.smoothPresence = smoothPresence;
+
+          const effectiveOpacity = Math.max(smoothPresence, tab.activateAmount);
+          const isVisible = effectiveOpacity > 0.025;
+          tab.group.visible = isVisible;
+
+          if (!isVisible) {
+            tab.rearMaterial.depthWrite = false;
+            return;
+          }
+
           const respX = (tab.group.userData.responsiveX as number | undefined) ?? tab.basePos.x;
           const respY = (tab.group.userData.responsiveY as number | undefined) ?? tab.basePos.y;
           const respZ = (tab.group.userData.responsiveZ as number | undefined) ?? tab.basePos.z;
@@ -767,51 +1043,54 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
           const respRotX = (tab.group.userData.responsiveRotX as number | undefined) ?? tab.baseRotX;
           const respScale = (tab.group.userData.responsiveScale as number | undefined) ?? 1;
 
-          const effectiveOpacity = Math.max(heroVisibility, tab.activateAmount);
-          tab.group.visible = effectiveOpacity > 0.02;
+          // Subtle glowing rim pulse while actively materializing in 3D space
+          const popFlare = Math.sin(Math.min(1, smoothPresence) * Math.PI) * 0.45;
 
+          const retractOffsetY = (1 - smoothPresence) * -0.78;
+          const retractOffsetZ = (1 - smoothPresence) * -1.75;
           const hoverLiftZ = tab.hoverAmount * 0.46 + tab.activateAmount * 0.78;
           const floatY = Math.sin(elapsed * 1.15 + tab.phase) * 0.045;
 
-          tab.group.position.x = THREE.MathUtils.damp(tab.group.position.x, respX, 7, delta);
+          tab.group.position.x = THREE.MathUtils.damp(tab.group.position.x, respX, 8, delta);
           tab.group.position.y = THREE.MathUtils.damp(
             tab.group.position.y,
-            respY + floatY + tab.hoverAmount * 0.05,
-            7,
+            respY + floatY + tab.hoverAmount * 0.05 + retractOffsetY,
+            8.5,
             delta
           );
           tab.group.position.z = THREE.MathUtils.damp(
             tab.group.position.z,
-            respZ + hoverLiftZ,
-            8,
+            respZ + hoverLiftZ + retractOffsetZ,
+            8.5,
             delta
           );
 
-          const targetScale = respScale * (1 + tab.hoverAmount * 0.075 + tab.activateAmount * 0.15);
+          const scalePresence = 0.72 + 0.28 * smoothPresence;
+          const targetScale =
+            respScale * scalePresence * (1 + tab.hoverAmount * 0.075 + tab.activateAmount * 0.15);
           tab.group.scale.setScalar(
-            THREE.MathUtils.damp(tab.group.scale.x, targetScale, 8, delta)
+            THREE.MathUtils.damp(tab.group.scale.x, targetScale, 8.5, delta)
           );
 
           const targetRotY = respRotY * (1 - tab.hoverAmount * 0.4) + mouseSmoothed.x * 0.045;
-          const targetRotX = respRotX + mouseSmoothed.y * 0.035;
-          tab.group.rotation.y = THREE.MathUtils.damp(tab.group.rotation.y, targetRotY, 7, delta);
-          tab.group.rotation.x = THREE.MathUtils.damp(tab.group.rotation.x, targetRotX, 7, delta);
+          const targetRotX = respRotX + mouseSmoothed.y * 0.035 + (1 - smoothPresence) * 0.36;
+          tab.group.rotation.y = THREE.MathUtils.damp(tab.group.rotation.y, targetRotY, 7.5, delta);
+          tab.group.rotation.x = THREE.MathUtils.damp(tab.group.rotation.x, targetRotX, 7.5, delta);
 
-          // Solid dark obsidian backing stays opaque in Hero and fades smoothly when scrolling down
+          // Solid dark obsidian backing stays opaque when visible, cleanly drops depthWrite while fading
           tab.rearMaterial.opacity = 0.96 * effectiveOpacity;
-          tab.rearMaterial.depthWrite = effectiveOpacity > 0.55;
+          tab.rearMaterial.depthWrite = effectiveOpacity > 0.65;
 
-          // Expand 3D corner brackets outward when hovered / opening portal
-          const bracketScale = 1 + tab.hoverAmount * 0.06 + tab.activateAmount * 0.24;
+          const bracketScale = 1 + tab.hoverAmount * 0.06 + tab.activateAmount * 0.24 + popFlare * 0.08;
           tab.bracketGroup.scale.set(bracketScale, bracketScale, 1);
-          tab.bracketMaterial.opacity = (0.85 + tab.hoverAmount * 0.15) * effectiveOpacity;
-          tab.frameMaterial.opacity = (0.74 + tab.hoverAmount * 0.26) * effectiveOpacity;
+          tab.bracketMaterial.opacity = Math.min(1, (0.85 + tab.hoverAmount * 0.15 + popFlare) * effectiveOpacity);
+          tab.frameMaterial.opacity = Math.min(1, (0.74 + tab.hoverAmount * 0.26 + popFlare) * effectiveOpacity);
 
           tab.screenMaterial.uniforms.uTime.value = elapsed;
-          tab.screenMaterial.uniforms.uHover.value = tab.hoverAmount;
+          tab.screenMaterial.uniforms.uHover.value = Math.min(1, tab.hoverAmount + popFlare * 0.65);
           tab.screenMaterial.uniforms.uActivate.value = tab.activateAmount;
           tab.screenMaterial.uniforms.uOpacity.value = 1.0 * effectiveOpacity;
-        }
+        });
 
         for (const panel of env.hologramPanels) {
           const mat = panel.material as THREE.ShaderMaterial;
@@ -830,6 +1109,13 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
         env.pulseWaveMesh.scale.set(waveScale, waveScale, 1);
         (env.pulseWaveMesh.material as THREE.MeshBasicMaterial).opacity =
           contactBlend * (1 - waveCycle) * 0.65;
+      } else {
+        // Reduced-motion mode still hides the 3D tabs cleanly when scrolling past Hero
+        const scrollTabVisibility = heroScrollRatio <= 0.32 ? 1 : 0;
+        for (const tab of env.interactiveTabs) {
+          tab.group.visible = scrollTabVisibility > 0;
+          tab.rearMaterial.depthWrite = scrollTabVisibility > 0;
+        }
       }
 
       if (composer) {
@@ -854,6 +1140,7 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       clearTimeout(frameId);
       clearHoverCursor();
       setContextLost(true);
+      onIntroStageChangeRef.current?.('revealed');
     };
 
     const onContextRestored = () => {
@@ -877,6 +1164,7 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('click', handlePointerClick);
+      window.removeEventListener('scroll', handleScrollDuringIntro);
       window.removeEventListener('resize', handleResize);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
@@ -903,12 +1191,11 @@ export const FuturisticCanvas: React.FC<FuturisticCanvasProps> = ({
           }}
         />
       )}
-      {/* Light subtle edge vignette so all 3 WebGL 3D tabs remain vivid & ultra-legible */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(ellipse at center, rgba(0,0,0,0.05) 0%, rgba(0,0,0,0.18) 72%, rgba(0,0,0,0.42) 100%)',
+            'radial-gradient(ellipse at center, rgba(0,0,0,0.04) 0%, rgba(0,0,0,0.16) 72%, rgba(0,0,0,0.42) 100%)',
         }}
       />
     </div>

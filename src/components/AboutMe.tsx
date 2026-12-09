@@ -28,17 +28,19 @@ export const AboutMe = () => {
             {/* 4 Real Architectural Pillars */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8 mt-10 sm:mt-14 pt-8 sm:pt-10 border-t border-white/10">
               {t.about.pillars.map((pillar, idx) => (
-                <div key={pillar.title} className="space-y-2">
-                  <div className="flex items-center gap-2 font-mono text-xs text-[#FF2020] tabular-nums">
-                    <span>0{idx + 1}.</span>
-                    <span className="font-display font-semibold text-sm sm:text-base text-white uppercase tracking-wide">
-                      {pillar.title}
-                    </span>
+                <TechWindow key={pillar.title} delay={idx * 0.07}>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 font-mono text-xs text-[#FF2020] tabular-nums">
+                      <span>0{idx + 1}.</span>
+                      <span className="font-display font-semibold text-sm sm:text-base text-white uppercase tracking-wide">
+                        {pillar.title}
+                      </span>
+                    </div>
+                    <p className="text-sm text-neutral-300 leading-relaxed">
+                      {pillar.description}
+                    </p>
                   </div>
-                  <p className="text-sm text-neutral-300 leading-relaxed">
-                    {pillar.description}
-                  </p>
-                </div>
+                </TechWindow>
               ))}
             </div>
           </div>
